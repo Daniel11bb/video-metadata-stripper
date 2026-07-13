@@ -1,0 +1,3 @@
+# Never let line-ending conversion touch the WebAssembly binary — a single
+# CRLF substitution corrupts it and the app silently fails to load.
+*.wasm binary
