@@ -1,0 +1,123 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Metadata Stripper</title>
+<style>
+  :root {
+    --bg: #0e0f13;
+    --panel: #16181f;
+    --line: #262a35;
+    --text: #e6e8ee;
+    --muted: #8b91a1;
+    --accent: #6ea8fe;
+    --ok: #4ade80;
+    --bad: #f87171;
+    --warn: #fbbf24;
+    font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 48px 20px 80px;
+    background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; align-items: center;
+  }
+  main { width: 100%; max-width: 720px; }
+  h1 { margin: 0 0 6px; font-size: 24px; letter-spacing: -0.01em; }
+  .sub { margin: 0 0 28px; color: var(--muted); font-size: 14px; line-height: 1.55; }
+
+  .note {
+    display: none; margin-bottom: 20px; padding: 14px 16px;
+    border: 1px solid var(--line); background: var(--panel);
+    border-radius: 10px; font-size: 13px; line-height: 1.55;
+  }
+  .note.bad { border-color: #5b2020; background: #2a1414; color: #ffb4b4; }
+  .note h3 { margin: 0 0 6px; font-size: 14px; }
+  .note .muted { color: var(--muted); }
+
+  #drop {
+    border: 1.5px dashed var(--line); border-radius: 14px;
+    padding: 44px 20px; text-align: center; cursor: pointer;
+    background: var(--panel); transition: border-color .15s, background .15s;
+  }
+  #drop:hover, #drop.over { border-color: var(--accent); background: #171b26; }
+  #drop strong { display: block; font-size: 16px; margin-bottom: 6px; }
+  #drop span { color: var(--muted); font-size: 13px; }
+  input[type=file] { display: none; }
+
+  #list { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px 16px;
+  }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .name {
+    flex: 1; min-width: 0; font-size: 14px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .state { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .state.done { color: var(--ok); }
+  .state.err { color: var(--bad); }
+
+  .bar { height: 4px; margin-top: 12px; border-radius: 2px; background: #23262f; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+
+  button {
+    font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 8px;
+    border: 1px solid var(--line); background: #222634; color: var(--text); cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #08101f; font-weight: 600; }
+
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+  table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 12px; }
+  td { padding: 5px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  td.k { color: var(--accent); white-space: nowrap; font-family: ui-monospace, Consolas, monospace; }
+  td.s { color: var(--muted); white-space: nowrap; }
+  td.v { color: var(--text); word-break: break-word; }
+  .err-msg { margin-top: 10px; font-size: 12px; color: var(--bad); word-break: break-word; }
+  .warn-msg { margin-top: 10px; font-size: 12px; color: var(--warn); }
+
+  footer {
+    margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 12px; line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Video Metadata Stripper</h1>
+  <p class="sub">
+    Removes titles, camera model, software, timestamps, GPS coordinates and telemetry
+    from a video. <strong>Your file never leaves this device</strong> &mdash; there is no
+    server. ffmpeg runs inside your browser tab.
+  </p>
+
+  <div id="engine" class="note">
+    <h3 id="engine-title">Loading the video engine</h3>
+    <span class="muted" id="engine-msg">Fetching ffmpeg (about 31&nbsp;MB). This happens once; your browser caches it.</span>
+    <div class="bar"><i id="engine-bar"></i></div>
+  </div>
+
+  <div id="drop">
+    <strong>Drop videos here</strong>
+    <span>or click to choose &mdash; mp4, mov, mkv, webm&hellip;</span>
+  </div>
+  <input id="picker" type="file" accept="video/*" multiple>
+
+  <div id="list"></div>
+
+  <footer>
+    Everything runs locally in your browser, so it is limited by your device's memory:
+    files above roughly <strong id="soft-limit">600 MB</strong> may fail, and above
+    <strong id="hard-limit">1.2 GB</strong> they will. For big 4K footage use the
+    desktop app, which streams to disk and has no practical size limit.
+  </footer>
+</main>
+
+<script src="vendor/ffmpeg.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

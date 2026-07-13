@@ -1,0 +1,11 @@
+# PyInstaller output — rebuilt by build.py / CI, not worth committing
+build/
+dist/
+*.spec
+
+__pycache__/
+*.pyc
+
+# test harness leftovers
+web/testdata.mp4
+web/test.html

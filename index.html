@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Metadata Stripper</title>
+<style>
+  :root {
+    --bg: #0e0f13;
+    --panel: #16181f;
+    --line: #262a35;
+    --text: #e6e8ee;
+    --muted: #8b91a1;
+    --accent: #6ea8fe;
+    --ok: #4ade80;
+    --bad: #f87171;
+    font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 48px 20px 80px;
+    background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; align-items: center;
+  }
+  main { width: 100%; max-width: 720px; }
+  h1 { margin: 0 0 6px; font-size: 24px; letter-spacing: -0.01em; }
+  .sub { margin: 0 0 28px; color: var(--muted); font-size: 14px; }
+
+  .note {
+    display: none; margin-bottom: 20px; padding: 14px 16px;
+    border: 1px solid var(--line); background: var(--panel);
+    border-radius: 10px; font-size: 13px; line-height: 1.55;
+  }
+  .note.bad { border-color: #5b2020; background: #2a1414; color: #ffb4b4; }
+  .note code {
+    background: #0a0c11; padding: 2px 6px; border-radius: 4px;
+    font-family: ui-monospace, Consolas, monospace; word-break: break-all;
+  }
+  .note h3 { margin: 0 0 6px; font-size: 14px; }
+  .note .muted { color: var(--muted); }
+  #setup .bar { margin-top: 12px; }
+  #share code { display: block; margin-top: 8px; padding: 8px 10px; color: var(--accent); }
+
+  #drop {
+    border: 1.5px dashed var(--line); border-radius: 14px;
+    padding: 44px 20px; text-align: center; cursor: pointer;
+    background: var(--panel); transition: border-color .15s, background .15s;
+  }
+  #drop:hover, #drop.over { border-color: var(--accent); background: #171b26; }
+  #drop strong { display: block; font-size: 16px; margin-bottom: 6px; }
+  #drop span { color: var(--muted); font-size: 13px; }
+  input[type=file] { display: none; }
+
+  #list { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px 16px;
+  }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .name {
+    flex: 1; min-width: 0; font-size: 14px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .state { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .state.done { color: var(--ok); }
+  .state.err { color: var(--bad); }
+
+  .bar { height: 4px; margin-top: 12px; border-radius: 2px; background: #23262f; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+
+  button {
+    font: inherit; font-size: 13px; padding: 7px 14px; border-radius: 8px;
+    border: 1px solid var(--line); background: #222634; color: var(--text); cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #08101f; font-weight: 600; }
+
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+  table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 12px; }
+  td { padding: 5px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  td.k { color: var(--accent); white-space: nowrap; font-family: ui-monospace, Consolas, monospace; }
+  td.s { color: var(--muted); white-space: nowrap; }
+  td.v { color: var(--text); word-break: break-word; }
+  .err-msg { margin-top: 10px; font-size: 12px; color: var(--bad); word-break: break-word; }
+
+  footer { margin-top: 36px; text-align: center; }
+  footer button { color: var(--muted); }
+  #gone {
+    display: none; margin-top: 24px; text-align: center;
+    color: var(--muted); font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Video Metadata Stripper</h1>
+  <p class="sub">Drop a video in. Everything runs locally through ffmpeg &mdash; nothing is uploaded anywhere.</p>
+
+  <div id="share" class="note" style="display:block">
+    <h3 id="share-title">Use this from another device</h3>
+    <span class="muted" id="share-msg">Creates a temporary public link so a phone or another
+      computer can send videos here. The stripping still happens on this machine.</span>
+    <code id="share-url" style="display:none"></code>
+    <div style="margin-top:12px">
+      <button id="share-go">Create public link</button>
+      <button id="share-stop" style="display:none">Stop sharing</button>
+      <button id="share-copy" style="display:none">Copy link</button>
+    </div>
+  </div>
+
+  <div id="setup" class="note">
+    <h3>One-time setup</h3>
+    <span class="muted" id="setup-msg">This app needs ffmpeg (~55&nbsp;MB). It downloads once and is reused forever after.</span>
+    <div class="bar"><i id="setup-bar"></i></div>
+    <div style="margin-top:12px"><button id="setup-go" class="primary">Download ffmpeg</button></div>
+  </div>
+
+  <div id="drop">
+    <strong>Drop videos here</strong>
+    <span>or click to choose &mdash; mp4, mov, mkv, avi, webm&hellip;</span>
+  </div>
+  <input id="picker" type="file" accept="video/*" multiple>
+
+  <div id="list"></div>
+
+  <footer>
+    <button id="quit">Quit app</button>
+  </footer>
+</main>
+
+<script>
+const drop = document.getElementById('drop');
+const picker = document.getElementById('picker');
+const list = document.getElementById('list');
+const setup = document.getElementById('setup');
+const setupMsg = document.getElementById('setup-msg');
+const setupBar = document.getElementById('setup-bar');
+const setupGo = document.getElementById('setup-go');
+const share = document.getElementById('share');
+const shareTitle = document.getElementById('share-title');
+const shareMsg = document.getElementById('share-msg');
+const shareUrl = document.getElementById('share-url');
+const shareGo = document.getElementById('share-go');
+const shareStop = document.getElementById('share-stop');
+const shareCopy = document.getElementById('share-copy');
+
+let ready = false;
+
+function renderShare(s) {
+  const on = s.state === 'on' && s.url;
+  shareGo.style.display = (s.state === 'off' || s.state === 'error') ? '' : 'none';
+  shareStop.style.display = on ? '' : 'none';
+  shareCopy.style.display = on ? '' : 'none';
+  shareUrl.style.display = on ? 'block' : 'none';
+  share.classList.toggle('bad', s.state === 'error');
+
+  if (s.state === 'starting') {
+    shareGo.disabled = true;
+    shareTitle.textContent = 'Creating public link…';
+    shareMsg.textContent = 'Starting the tunnel. This takes a few seconds the first time.';
+  } else if (on) {
+    shareTitle.textContent = 'Public link is live';
+    shareMsg.textContent = 'Anyone with this exact link can use the app. It stops working ' +
+      'when you close the app or press Stop sharing.';
+    shareUrl.textContent = s.url;
+  } else if (s.state === 'error') {
+    shareGo.disabled = false;
+    shareGo.textContent = 'Try again';
+    shareTitle.textContent = 'Could not create the link';
+    shareMsg.textContent = s.error || 'unknown error';
+  } else {
+    shareGo.disabled = false;
+    shareGo.textContent = 'Create public link';
+    shareTitle.textContent = 'Use this from another device';
+    shareMsg.textContent = 'Creates a temporary public link so a phone or another computer ' +
+      'can send videos here. The stripping still happens on this machine.';
+  }
+}
+
+shareGo.onclick = () => {
+  shareGo.disabled = true;
+  renderShare({ state: 'starting' });
+  fetch('/share', { method: 'POST' }).then(poll);
+};
+shareStop.onclick = () => fetch('/share/stop', { method: 'POST' }).then(poll);
+shareCopy.onclick = () => {
+  navigator.clipboard.writeText(shareUrl.textContent);
+  shareCopy.textContent = 'Copied';
+  setTimeout(() => (shareCopy.textContent = 'Copy link'), 1500);
+};
+
+let quitting = false;
+
+document.getElementById('quit').onclick = async () => {
+  if (busy && !confirm('A video is still being processed. Quit anyway?')) return;
+  quitting = true;
+  try { await fetch('/quit', { method: 'POST' }); } catch {}
+  document.querySelector('main').innerHTML =
+    '<p id="gone" style="display:block">The app has stopped. You can close this tab.</p>';
+};
+
+async function poll() {
+  if (quitting) return;
+  let h;
+  try { h = await (await fetch('/health')).json(); }
+  catch { return setTimeout(poll, 2000); }
+
+  ready = h.ready;
+  setup.style.display = ready ? 'none' : 'block';
+  renderShare(h.share);
+  if (h.share.state === 'starting') setTimeout(poll, 1000);
+
+  const s = h.setup;
+  if (s.state === 'working') {
+    setupGo.disabled = true;
+    setupGo.textContent = 'Downloading…';
+    setupBar.style.width = s.percent + '%';
+    setupMsg.textContent = s.message + ' ' + s.percent + '%';
+  } else if (s.state === 'error') {
+    setup.classList.add('bad');
+    setupGo.disabled = false;
+    setupGo.textContent = 'Try again';
+    setupMsg.textContent = 'Download failed: ' + s.error +
+      ' — you can also install ffmpeg yourself and restart the app.';
+  }
+
+  if (!ready) setTimeout(poll, s.state === 'working' ? 400 : 2500);
+}
+poll();
+
+setupGo.onclick = () => {
+  setupGo.disabled = true;
+  setupGo.textContent = 'Downloading…';
+  setup.classList.remove('bad');
+  fetch('/setup', { method: 'POST' }).then(poll);
+};
+
+drop.onclick = () => picker.click();
+picker.onchange = () => { handle(picker.files); picker.value = ''; };
+
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => {
+  e.preventDefault();
+  drop.classList.remove('over');
+  handle(e.dataTransfer.files);
+});
+
+const queue = [];
+let busy = false;
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function handle(files) {
+  if (!ready && !setupGo.disabled) setupGo.click();   // kick off setup, then queue
+  for (const file of files) queue.push({ file, ui: addCard(file) });
+  pump();
+}
+
+async function pump() {
+  if (busy) return;
+  busy = true;
+  while (queue.length) {
+    const job = queue.shift();
+    while (!ready) {                    // hold the queue until ffmpeg lands
+      job.ui.progress(0, 'waiting for ffmpeg');
+      await sleep(500);
+    }
+    try { await strip(job); }
+    catch (err) { job.ui.fail(String(err.message || err)); }
+  }
+  busy = false;
+}
+
+function bytes(n) {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let i = 0;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return n.toFixed(i ? 1 : 0) + ' ' + units[i];
+}
+
+function addCard(file) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `
+    <div class="row">
+      <div class="name"></div>
+      <div class="state">queued</div>
+    </div>
+    <div class="bar"><i></i></div>
+    <div class="body"></div>`;
+  card.querySelector('.name').textContent = file.name;
+  list.prepend(card);
+
+  const state = card.querySelector('.state');
+  const fill = card.querySelector('.bar > i');
+  const body = card.querySelector('.body');
+
+  return {
+    progress(pct, label) { fill.style.width = pct + '%'; state.textContent = label; },
+    fail(msg) {
+      state.textContent = 'failed';
+      state.className = 'state err';
+      fill.style.width = '0';
+      const p = document.createElement('div');
+      p.className = 'err-msg';
+      p.textContent = msg;
+      body.append(p);
+    },
+    done(res) {
+      state.textContent = res.removed.length
+        ? `${res.removed.length} tag${res.removed.length > 1 ? 's' : ''} removed`
+        : 'already clean';
+      state.className = 'state done';
+      fill.style.width = '100%';
+
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.style.marginTop = '14px';
+      row.innerHTML = `<div class="name" style="color:var(--muted)">${bytes(res.size)}</div>`;
+
+      const btn = document.createElement('button');
+      btn.className = 'primary';
+      btn.textContent = 'Save cleaned video';
+      let saved = false;
+      btn.onclick = () => {
+        const a = document.createElement('a');
+        a.href = '/download/' + res.id;
+        a.download = res.name;
+        a.click();
+        if (!saved) { saved = true; btn.textContent = 'Saved'; btn.disabled = true; }
+      };
+      row.append(btn);
+      body.append(row);
+
+      const notes = [];
+      if (res.chapters) notes.push(`${res.chapters} chapter marker(s) removed`);
+      if (res.droppedStreams) notes.push(`${res.droppedStreams} data stream(s) dropped (telemetry / GPS)`);
+
+      if (res.removed.length || notes.length) {
+        const det = document.createElement('details');
+        const sum = document.createElement('summary');
+        sum.textContent = 'What was removed';
+        det.append(sum);
+
+        if (notes.length) {
+          const p = document.createElement('div');
+          p.style.cssText = 'margin-top:10px;font-size:12px;color:var(--muted)';
+          p.textContent = notes.join(' · ');
+          det.append(p);
+        }
+        if (res.removed.length) {
+          const table = document.createElement('table');
+          for (const tag of res.removed) {
+            const tr = table.insertRow();
+            tr.insertCell().outerHTML = `<td class="s"></td>`;
+            tr.insertCell().outerHTML = `<td class="k"></td>`;
+            tr.insertCell().outerHTML = `<td class="v"></td>`;
+            tr.cells[0].textContent = tag.scope;
+            tr.cells[1].textContent = tag.key;
+            tr.cells[2].textContent = tag.value;
+          }
+          det.append(table);
+        }
+        body.append(det);
+      }
+
+      const p = document.createElement('div');
+      p.style.cssText = 'margin-top:10px;font-size:12px;line-height:1.5';
+      if (res.remaining.length) {
+        p.style.color = 'var(--bad)';
+        p.textContent = 'Heads up — these tags survived and may still identify the file: ' +
+          res.remaining.map(t => t.key + '=' + t.value).join(', ');
+      } else {
+        p.style.color = 'var(--muted)';
+        p.textContent = 'No identifying metadata left. The container keeps a few fixed ' +
+          'fields (major_brand, handler_name, language=und) that ffmpeg writes ' +
+          'identically into every file — they say nothing about the source.';
+      }
+      body.append(p);
+    },
+  };
+}
+
+function strip(job) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/strip?name=' + encodeURIComponent(job.file.name));
+
+    xhr.upload.onprogress = e => {
+      if (!e.lengthComputable) return;
+      const pct = Math.round((e.loaded / e.total) * 90);
+      job.ui.progress(pct, 'reading ' + pct + '%');
+    };
+    xhr.upload.onload = () => job.ui.progress(92, 'stripping metadata');
+
+    xhr.onload = () => {
+      let res;
+      try { res = JSON.parse(xhr.responseText); }
+      catch { return reject(new Error('unexpected server response')); }
+      if (xhr.status !== 200) return reject(new Error(res.error || 'failed'));
+      job.ui.done(res);
+      resolve();
+    };
+    xhr.onerror = () => reject(new Error('connection to the local server was lost'));
+
+    xhr.send(job.file);
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+name: Build apps
+
+# Builds the Windows .exe and the macOS .app/.pkg. The mac binaries have to be
+# produced on a real Mac (PyInstaller cannot cross-compile), which is what the
+# macos-14 runner below is for — you do not need to own a Mac.
+#
+# Run it: push this repo to GitHub, then Actions -> "Build apps" -> Run workflow.
+# Download the results from the run's "Artifacts" section.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: VideoMetadataStripper-windows
+          - os: macos-14          # Apple Silicon
+            artifact: VideoMetadataStripper-macos-arm64
+          - os: macos-13          # Intel
+            artifact: VideoMetadataStripper-macos-intel
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: python -m pip install --upgrade pyinstaller
+
+      - run: python build.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            dist/*.exe
+            dist/*.pkg
+          if-no-files-found: error
