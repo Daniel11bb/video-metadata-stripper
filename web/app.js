@@ -246,7 +246,7 @@ async function stripOne(file, ui) {
 
     const stem = dot > 0 ? file.name.slice(0, dot) : file.name;
     ui.done({
-      name: `${stem}_clean${ext}`,
+      name: `${stem}_${ext}`,
       size: blob.size,
       url: URL.createObjectURL(blob),
       removed: before.tags.filter(t => !isBenign(t)),
