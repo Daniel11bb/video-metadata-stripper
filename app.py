@@ -546,7 +546,7 @@ class Handler(BaseHTTPRequestHandler):
         after = probe(dst)
         dropped = len(before.get("streams") or []) - len((after or {}).get("streams") or [])
 
-        out_name = f"{stem or 'video'}_clean{ext}"
+        out_name = f"{stem or 'video'}_{ext}"
         with _jobs_lock:
             _jobs[job_id] = {"dir": job_dir, "path": dst, "name": out_name,
                              "created": time.time()}
